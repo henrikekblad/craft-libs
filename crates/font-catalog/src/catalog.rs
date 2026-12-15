@@ -917,10 +917,17 @@ impl Catalog {
         }
         let me = Arc::clone(self);
         let thread = std::thread::Builder::new().name("font-catalog-scan".into()).spawn(move || me.background_scan());
-        if thread.is_err() {
-            self.scanning.store(false, Ordering::Release);
+        match thread {
+            Ok(thread) => Some(thread),
+            Err(error) if error.kind() == std::io::ErrorKind::Unsupported => {
+                self.background_scan();
+                None
+            }
+            Err(_) => {
+                self.scanning.store(false, Ordering::Release);
+                None
+            }
         }
-        thread.ok()
     }
 
     /// The background thread's scan. A scan that panics leaves the catalog unscanned and not
